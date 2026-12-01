@@ -24,10 +24,14 @@
         <button id="redoBtn" type="button" disabled>重做 Ctrl+Shift+Z</button>
         <button id="copyBtn" type="button">复制全文</button>
         <button id="clearBtn" type="button">清空</button>
+        <button id="downloadBtn" type="button" disabled>下载当前稿</button>
       </div>
 
-      <textarea id="editor" rows="9" spellcheck="false"
-        placeholder="点击此处后并击录入盲文；也可直接粘贴旧稿再修改。"></textarea>
+      <div class="editor-wrap" id="editorWrap">
+        <div class="highlight-layer" id="highlightLayer" aria-hidden="true"></div>
+        <textarea id="editor" rows="9" spellcheck="false"
+          placeholder="点击此处后并击录入盲文；也可直接粘贴旧稿再修改。"></textarea>
+      </div>
 
       <div class="statusbar">
         <div>当前并击：<strong id="chordView">—</strong></div>
@@ -43,6 +47,15 @@
         <div class="key" data-key="k"><b>K</b><span>点 5</span></div>
         <div class="key" data-key="l"><b>L</b><span>点 6</span></div>
       </div>
+
+      <section class="proof-panel" aria-label="逐行校读">
+        <div class="proof-head">
+          <h2>逐行校读</h2>
+          <span id="proofSummary" class="proof-summary">当前稿为空</span>
+        </div>
+        <p class="proof-hint">按换行逐行确认：插入/删除整行时原样移位的行保留确认状态；改字、拆行、合并后受影响的行回到「待校」（手工改回原文也一样）。空行无需确认。</p>
+        <ol id="proofList" class="proof-list"></ol>
+      </section>
 
       <details class="logwrap">
         <summary>最近操作</summary>
@@ -63,13 +76,18 @@
         <li><b>撤销</b>：每次并击写入都是独立一步，Ctrl+Z 逐步撤回并恢复原文与选区；Ctrl+Shift+Z / Ctrl+Y 重做。</li>
         <li><b>取消</b>：组合还没写入时，按方向键、点鼠标改选区或切出编辑框，本组作废，之后松键不会补写。</li>
         <li><b>粘贴</b>：Ctrl+V 直接粘，或点「粘贴旧稿到光标处」（需授权剪贴板）；有选区时替换选区。</li>
+        <li><b>校读</b>：点「载入示例旧稿」，在下方「逐行校读」里逐行点「确认本行」（或点行内文字跳到该行）。
+          待校行在编辑框里有淡黄底色；所有非空行都确认后「下载当前稿」才可点。</li>
       </ol>
       <h2>规则说明</h2>
       <ul>
         <li>一组键中只要有一个先松开，本组累计点位立即写成一个 Unicode 盲文字符（U+2800 起）。</li>
         <li>写入后仍按住的键不计入下一组，松开时也不触发写入；重新按下才算新输入。</li>
         <li>长按只记一次；空白组合（⠀ U+2800）需用其它方式输入，六键全松不产生字符。</li>
-        <li>撤销/重做覆盖并击写入、粘贴、清空、普通编辑；每步都恢复文本与选区。</li>
+        <li>撤销/重做覆盖并击写入、粘贴、清空、普通编辑；每步都恢复文本与选区，并把被改动行的校读状态带回对应版本。</li>
+        <li>校读按换行逐行：插入或删除整行时，原样移位的行保留各自状态（内容相同的行也分别确认）；改字、拆行、合并后受影响的行回到待校，手工改回原文也一样。</li>
+        <li>确认操作本身不入撤销栈；撤销/重做只随改稿操作走，其他行后来做的确认不受影响。</li>
+        <li>所有非空行都确认后才能下载当前稿；空行不参与校读计数。</li>
       </ul>
     </section>
   </main>

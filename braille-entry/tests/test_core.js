@@ -165,4 +165,145 @@ test("UndoStack: 新修改清空重做栈", () => {
   assert.strictEqual(u.canRedo(), false);
 });
 
+test("UndoStack: 校读快照 proof 随栈保留，撤销/重做都不丢", () => {
+  const u = new core.UndoStack();
+  const proof = [{ id: 1, confirmed: false }];
+  u.push({ value: "A", selStart: 1, selEnd: 1, proof });
+  const back = u.undo({ value: "A2", selStart: 2, selEnd: 2, proof: [{ id: 2, confirmed: false }] });
+  assert.deepStrictEqual(back.proof, proof);    // 撤销取回改稿前的校读状态
+  const fwd = u.redo(back);
+  assert.deepStrictEqual(fwd.proof, [{ id: 2, confirmed: false }]); // 重做取回改稿后状态
+});
+
+// ---- LineTracker：逐行校读 ----
+function texts(t) { return t.lines.map((l) => l.text); }
+function flags(t) { return t.lines.map((l) => l.confirmed); }
+
+test("LineTracker: 初始按行拆分，非空行待校、空行不计待校", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nB\n");
+  assert.deepStrictEqual(texts(t), ["A", "B", ""]);
+  assert.deepStrictEqual(flags(t), [false, false, false]);
+  const st = t.stats();
+  assert.deepStrictEqual([st.total, st.confirmed, st.pending, st.done], [2, 0, 2, false]);
+});
+
+test("LineTracker: 逐行确认，空行确认被忽略；全部非空行确认后 done", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nB\n");
+  assert.strictEqual(t.confirm(0), true);
+  assert.strictEqual(t.confirm(2), false);      // 空行
+  assert.deepStrictEqual(flags(t), [true, false, false]);
+  assert.strictEqual(t.confirm(1), true);
+  const st = t.stats();
+  assert.deepStrictEqual([st.total, st.confirmed, st.pending, st.done], [2, 2, 0, true]);
+});
+
+test("LineTracker: 插入整行时原样移位的行保留确认状态", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nB\nC");
+  t.confirm(0);
+  t.confirm(2);                                // A、C 已确认
+  t.sync("A\nX\nB\nC");                        // 在 A、B 之间插入整行 X
+  assert.deepStrictEqual(texts(t), ["A", "X", "B", "C"]);
+  assert.deepStrictEqual(flags(t), [true, false, false, true]);
+});
+
+test("LineTracker: 删除整行时其余行身份与状态保留", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nB\nC");
+  t.confirm(1);                                // 只确认 B
+  t.sync("A\nC");                              // 删掉 B
+  assert.deepStrictEqual(texts(t), ["A", "C"]);
+  assert.deepStrictEqual(flags(t), [false, false]);
+});
+
+test("LineTracker: 内容相同的行身份独立，须分别确认", () => {
+  const t = new core.LineTracker();
+  t.sync("SAME\nSAME");
+  t.confirm(0);
+  assert.deepStrictEqual(flags(t), [true, false]);
+  t.sync("SAME\nMID\nSAME");                   // 中间插入一行，两行 SAME 都还在
+  assert.deepStrictEqual(flags(t), [true, false, false]);
+});
+
+test("LineTracker: 改字后受影响行回到待校，手工改回原文也一样", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nB");
+  t.confirm(0);
+  t.confirm(1);
+  t.sync("A2\nB");                             // 第一行改字
+  assert.deepStrictEqual(flags(t), [false, true]);
+  t.sync("A\nB");                              // 手工改回原文：身份仍是新行，仍待校
+  assert.deepStrictEqual(flags(t), [false, true]);
+});
+
+test("LineTracker: 拆行后两行都待校，未受影响行保留状态", () => {
+  const t = new core.LineTracker();
+  t.sync("AB\nC");
+  t.confirm(0);
+  t.confirm(1);
+  t.sync("A\nB\nC");                           // 第一行拆成两行
+  assert.deepStrictEqual(texts(t), ["A", "B", "C"]);
+  assert.deepStrictEqual(flags(t), [false, false, true]);
+});
+
+test("LineTracker: 合并行后新行待校，其他行保留状态", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nB\nC");
+  t.confirm(0);
+  t.confirm(1);
+  t.confirm(2);
+  t.sync("AB\nC");                             // 前两行合并
+  assert.deepStrictEqual(flags(t), [false, true]);
+});
+
+test("LineTracker: 撤销恢复改稿前文本——被改动行回到旧状态，其他行新确认照旧", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nB\nC");
+  t.confirm(0);                                // A 已确认
+  const before = t.snapshot();                 // 改稿前快照（A 已确认，B/C 待校）
+  t.sync("A2\nB\nC");                          // 改 A -> A2，第一行回到待校
+  t.confirm(2);                                // 改稿后另确认 C（其他行的后来确认）
+  t.restore("A\nB\nC", before);                // 撤销：恢复改稿前文本
+  assert.deepStrictEqual(texts(t), ["A", "B", "C"]);
+  assert.deepStrictEqual(flags(t), [true, false, true]); // A 回旧状态，C 的新确认保留
+});
+
+test("LineTracker: 改字前未确认，撤销时不被后来状态带成已确认", () => {
+  // 与上例对照：A 改稿前本来就是待校，撤销后必须仍是待校
+  const t = new core.LineTracker();
+  t.sync("A\nB");
+  const before = t.snapshot();                 // 两行都待校
+  t.sync("A2\nB");
+  t.confirm(0);                                // 改稿后把 A2 确认了
+  t.restore("A\nB", before);                   // 撤销回 A
+  assert.deepStrictEqual(flags(t), [false, false]);
+});
+
+test("LineTracker: 重做同样按版本恢复，撤销后新确认不被快照覆盖", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nB");
+  const snapV1 = t.snapshot();                 // 两行动校
+  t.sync("A2\nB");
+  const snapV2 = t.snapshot();
+  t.confirm(1);                                // 确认 B（身份未变）
+  t.restore("A\nB", snapV1);                   // 撤销回 V1
+  assert.deepStrictEqual(flags(t), [false, true]);
+  t.restore("A2\nB", snapV2);                  // 重做到 V2：B 的确认照旧，A2 待校
+  assert.deepStrictEqual(flags(t), [false, true]);
+});
+
+test("LineTracker: 插入/删除整行后撤销，行身份与状态按版本还原", () => {
+  const t = new core.LineTracker();
+  t.sync("A\nC");
+  t.confirm(1);                                // 确认 C
+  const before = t.snapshot();
+  t.sync("A\nB\nC");                           // 插入 B
+  t.confirm(1);                                // 确认 B
+  t.restore("A\nC", before);                   // 撤销插入
+  assert.deepStrictEqual(texts(t), ["A", "C"]);
+  assert.deepStrictEqual(flags(t), [false, true]);
+});
+
 console.log("\n" + passed + " 项核心逻辑测试全部通过");
