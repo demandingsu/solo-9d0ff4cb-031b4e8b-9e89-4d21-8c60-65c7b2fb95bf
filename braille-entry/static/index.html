@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>盲文并击录入台</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>盲文并击录入台</h1>
+    <p class="sub">普通键盘六键并击录入：<kbd>F</kbd><kbd>D</kbd><kbd>S</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>
+      对应 1～6 点，同组任意键先松开即写入一个盲文字符。</p>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="toolbar">
+        <label class="mode"><input type="checkbox" id="modeToggle" checked> 盲文录入模式（F D S J K L = 1~6 点）</label>
+        <span class="spacer"></span>
+        <button id="pasteBtn" type="button">粘贴旧稿到光标处</button>
+        <button id="sampleBtn" type="button">载入示例旧稿</button>
+        <button id="undoBtn" type="button" disabled>撤销 Ctrl+Z</button>
+        <button id="redoBtn" type="button" disabled>重做 Ctrl+Shift+Z</button>
+        <button id="copyBtn" type="button">复制全文</button>
+        <button id="clearBtn" type="button">清空</button>
+      </div>
+
+      <textarea id="editor" rows="9" spellcheck="false"
+        placeholder="点击此处后并击录入盲文；也可直接粘贴旧稿再修改。"></textarea>
+
+      <div class="statusbar">
+        <div>当前并击：<strong id="chordView">—</strong></div>
+        <div>字符数：<span id="charCount">0</span></div>
+        <div id="statusLine" role="status" aria-live="polite">就绪</div>
+      </div>
+
+      <div class="keys" id="keySlots" aria-label="按键状态">
+        <div class="key" data-key="f"><b>F</b><span>点 1</span></div>
+        <div class="key" data-key="d"><b>D</b><span>点 2</span></div>
+        <div class="key" data-key="s"><b>S</b><span>点 3</span></div>
+        <div class="key" data-key="j"><b>J</b><span>点 4</span></div>
+        <div class="key" data-key="k"><b>K</b><span>点 5</span></div>
+        <div class="key" data-key="l"><b>L</b><span>点 6</span></div>
+      </div>
+
+      <details class="logwrap">
+        <summary>最近操作</summary>
+        <ul id="logList" class="log"></ul>
+      </details>
+    </section>
+
+    <section class="panel help">
+      <h2>演示：录入与改稿</h2>
+      <ol>
+        <li><b>录入</b>：点一下编辑框，同时按住 <kbd>F</kbd>+<kbd>K</kbd> 再松开任意一键 → 写入 ⠑（1、5 点）。
+          试试 <kbd>F</kbd><kbd>D</kbd><kbd>S</kbd> 一起按 → ⠇（1、2、3 点）。</li>
+        <li><b>连打</b>：按住 <kbd>F</kbd>+<kbd>D</kbd> 松开 <kbd>F</kbd> 写入 ⠃ 后，<kbd>D</kbd> 不松，
+          直接再按 <kbd>J</kbd> 并松开 → 只写入 ⠈（4 点）；此时松开 <kbd>D</kbd> 不会补写。</li>
+        <li><b>改稿</b>：点「载入示例旧稿」，把文末 ⠋⠥⠝（fun）选中，
+          依次并击 <kbd>F</kbd><kbd>K</kbd>、<kbd>F</kbd>、<kbd>D</kbd><kbd>S</kbd><kbd>J</kbd>、<kbd>F</kbd><kbd>S</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>
+          即可替换为 ⠑⠁⠎⠽（easy）。</li>
+        <li><b>撤销</b>：每次并击写入都是独立一步，Ctrl+Z 逐步撤回并恢复原文与选区；Ctrl+Shift+Z / Ctrl+Y 重做。</li>
+        <li><b>取消</b>：组合还没写入时，按方向键、点鼠标改选区或切出编辑框，本组作废，之后松键不会补写。</li>
+        <li><b>粘贴</b>：Ctrl+V 直接粘，或点「粘贴旧稿到光标处」（需授权剪贴板）；有选区时替换选区。</li>
+      </ol>
+      <h2>规则说明</h2>
+      <ul>
+        <li>一组键中只要有一个先松开，本组累计点位立即写成一个 Unicode 盲文字符（U+2800 起）。</li>
+        <li>写入后仍按住的键不计入下一组，松开时也不触发写入；重新按下才算新输入。</li>
+        <li>长按只记一次；空白组合（⠀ U+2800）需用其它方式输入，六键全松不产生字符。</li>
+        <li>撤销/重做覆盖并击写入、粘贴、清空、普通编辑；每步都恢复文本与选区。</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="braille-core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

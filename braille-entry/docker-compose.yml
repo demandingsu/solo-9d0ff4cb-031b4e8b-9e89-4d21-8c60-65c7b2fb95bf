@@ -1,0 +1,13 @@
+# 盲文并击录入台：本地起服务，浏览器打开 http://localhost:8000
+services:
+  braille-entry:
+    build: .
+    image: braille-entry:local
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
